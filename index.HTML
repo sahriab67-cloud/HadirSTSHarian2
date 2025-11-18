@@ -13,15 +13,14 @@
   table th{ background:#eaf3ff; color:var(--blue); font-weight:700; }
   .analisis { background:#eef5ff; padding:12px; border-radius:10px; margin-bottom:12px; text-align:center; }
   input, select, textarea { border-radius:8px; border:1px solid #dde7fb; padding:8px; }
-  .saved { background:#e6ffed; }
-  .unsaved { background:#fff6f6; }
-  .small-muted { font-size:13px; color:#6b7280; }
-  .pill { display:inline-block; padding:4px 8px; border-radius:999px; background:#fff; box-shadow:inset 0 -1px 0 rgba(0,0,0,0.03); }
+  .pill { display:inline-block; padding:4px 8px; border-radius:999px; background:#fff; }
+  .saved { background:#e6ffed; } .unsaved { background:#fff6f6; }
+  .small-muted{font-size:13px;color:#6b7280}
 </style>
 </head>
 <body>
 <div class="container py-3">
-  <div class="header">Laporan Kehadiran Harian Murid STS — Admin</div>
+  <div class="header">Laporan Kehadiran Harian Murid STS</div>
 
   <div class="card mt-3">
     <div class="d-flex gap-2 justify-content-center align-items-center mb-3">
@@ -32,9 +31,9 @@
       <div><button id="exportCsv" class="btn btn-outline-success btn-sm">Eksport CSV</button></div>
     </div>
 
-    <div id="analisis" class="analisis">
-      <div style="font-size:16px"><b id="kelasIsi">0</b> / <span id="totalKelas">0</span> kelas diisi</div>
-      <div style="margin-top:4px">Murid hadir: <span id="muridHadir">0</span> — Peratus: <span id="peratusHadir">0%</span></div>
+    <div id="analisisBox" class="analisis">
+      <div><b id="kelasIsi">0</b> / <span id="totalKelas">0</span> kelas diisi</div>
+      <div style="margin-top:6px">Murid hadir: <span id="muridHadir">0</span> — Peratus: <span id="peratusHadir">0%</span></div>
       <div style="height:8px; background:#e9f6ea; border-radius:8px; margin-top:8px;">
         <div id="barHadir" style="height:8px; background:#16a34a; width:0%; border-radius:8px"></div>
       </div>
@@ -46,8 +45,8 @@
       <table class="table table-bordered table-sm align-middle text-center" id="jadual">
         <thead>
           <tr>
-            <th style="width:160px">KELAS</th>
-            <th style="width:170px">NAMA PENGISI</th>
+            <th style="width:140px">KELAS</th>
+            <th style="width:180px">NAMA PENGISI</th>
             <th style="width:110px">BIL. HADIR</th>
             <th style="width:110px">JUMLAH MURID</th>
             <th>CATATAN</th>
@@ -58,13 +57,15 @@
       </table>
     </div>
 
-    <div class="text-center small-muted mt-2">Auto-save sementara (localStorage) disokong — simpan per baris ke Google Sheets apabila guru tekan Simpan.</div>
+    <div class="text-center small-muted mt-2">Auto-save sementara (localStorage) — simpan per baris ke Google Sheets apabila guru tekan Simpan.</div>
   </div>
 </div>
 
 <script>
-/* ====== CONFIG ====== */
-const DEPLOY_URL = "https://script.google.com/macros/s/AKfycbz-niiI6SX_9DZLdpJebUyN-O8nDYN2bukx2b-rY8dbUM1wmKuxDjMZzuB-L5l_Y0Bb6w/exec"; // cikgu punya
+/* ========== GANTI DENGAN WEB APP /exec (selepas Deploy) ========== */
+const DEPLOY_URL = "https://script.google.com/macros/s/AKfycbz-niiI6SX_9DZLdpJebUyN-O8nDYN2bukx2b-rY8dbUM1wmKuxDjMZzuB-L5l_Y0Bb6w/exec";
+
+/* Senarai Kelas (sama seperti di Apps Script) */
 const KELAS_LIST = [
 "1CEMPAKA","1KAA","1KENANGA","1MAWAR","1ORKID","1SEROJA",
 "2CEMPAKA","2KAA","2KENANGA","2MAWAR","2ORKID","2SEROJA",
@@ -75,20 +76,13 @@ const KELAS_LIST = [
 "U6A1","U6A2","U6A3","U6A4","U6S1","U6S2","U6S3"
 ];
 
-/* ====== HELPERS: localStorage (per kelas) ====== */
-function draftKey(kelas){ return "sts_draft_"+kelas; }
-function saveDraft(kelas, field, val){
-  if(!kelas) return;
-  const cur = JSON.parse(localStorage.getItem(draftKey(kelas))||"{}");
-  cur[field]=val;
-  localStorage.setItem(draftKey(kelas), JSON.stringify(cur));
-}
-function loadDraft(kelas){
-  return JSON.parse(localStorage.getItem(draftKey(kelas))||"{}");
-}
-function clearDraft(kelas){ localStorage.removeItem(draftKey(kelas)); }
+/* ========= helpers localStorage ========= */
+function draftKey(k){ return "sts_draft_"+k; }
+function saveDraft(k, f, v){ if(!k) return; const cur = JSON.parse(localStorage.getItem(draftKey(k))||"{}"); cur[f]=v; localStorage.setItem(draftKey(k), JSON.stringify(cur)); }
+function loadDraft(k){ return JSON.parse(localStorage.getItem(draftKey(k))||"{}"); }
+function clearDraft(k){ localStorage.removeItem(draftKey(k)); }
 
-/* ====== DOM refs ====== */
+/* DOM refs */
 const tbodyK = document.getElementById("tbodyK");
 const statusMsg = document.getElementById("statusMsg");
 const tarikhEl = document.getElementById("tarikh");
@@ -99,56 +93,42 @@ const muridHadirEl = document.getElementById("muridHadir");
 const peratusEl = document.getElementById("peratusHadir");
 const barHadir = document.getElementById("barHadir");
 
-/* ====== Date helpers ====== */
 function todayISO(){ return new Date().toISOString().split("T")[0]; }
-function isoToDMY(iso){ // YYYY-MM-DD -> dd/mm/yyyy
-  const p = iso.split("-");
-  return `${p[2]}/${p[1]}/${p[0]}`;
-}
-function dayNameFromISO(iso){
-  const d = new Date(iso);
-  const arr = ["Ahad","Isnin","Selasa","Rabu","Khamis","Jumaat","Sabtu"];
-  return arr[d.getDay()] || "";
-}
+function isoToDMY(iso){ const p = iso.split("-"); return `${p[2]}/${p[1]}/${p[0]}`; }
+function dayName(iso){ const d = new Date(iso); const arr=["Ahad","Isnin","Selasa","Rabu","Khamis","Jumaat","Sabtu"]; return arr[d.getDay()]; }
 
-/* ====== Render blank rows (initial) or filled from server ====== */
+/* Build rows (serverRows = array of arrays) */
 function buildRows(serverRows){
-  // serverRows expected either:
-  // - array of arrays: [tarikh,hari,kelas,pengisi,hadir,jumlah,catatan,...]
-  // - or empty/null => build from KELAS_LIST
   tbodyK.innerHTML = "";
-  const rows = serverRows && Array.isArray(serverRows) && serverRows.length ? serverRows : KELAS_LIST.map(k => [null, null, k, "", "", "", ""]);
+  const rows = (Array.isArray(serverRows) && serverRows.length) ? serverRows : KELAS_LIST.map(k=>[null,null,k,"","","",""]);
   totalKelasEl.textContent = rows.length;
 
   let countIsi=0, sumHadir=0, sumJumlah=0;
-  rows.forEach((r) => {
-    const kelas = (r[2] || "").toString().trim();
-    const pengisi = r[3] || "";
-    const hadir = r[4] || "";
-    const jumlah = r[5] || "";
-    const catatan = r[6] || "";
-    const isSaved = !!(pengisi || hadir || jumlah || catatan);
-
-    if (isSaved) { countIsi++; sumHadir += Number(hadir)||0; sumJumlah += Number(jumlah)||0; }
+  rows.forEach(r=>{
+    const kelas = (r[2]||"").toString();
+    const pengisi = r[3]||"";
+    const hadir = r[4]||"";
+    const jumlah = r[5]||"";
+    const catatan = r[6]||"";
+    const isSaved = !!(pengisi||hadir||jumlah||catatan);
+    if (isSaved){ countIsi++; sumHadir += Number(hadir)||0; sumJumlah += Number(jumlah)||0; }
 
     const tr = document.createElement("tr");
     tr.className = isSaved ? "saved" : "unsaved";
     tr.innerHTML = `
       <td class="align-middle"><div class="pill">${kelas}</div></td>
-      <td><input class="form-control form-control-sm pengisi" data-kelas="${kelas}" value="${loadDraft(kelas).pengisi ?? pengisi}"></td>
-      <td><input type="number" min="0" class="form-control form-control-sm hadir" data-kelas="${kelas}" value="${loadDraft(kelas).hadir ?? hadir}"></td>
-      <td><input type="number" min="0" class="form-control form-control-sm jumlah" data-kelas="${kelas}" value="${loadDraft(kelas).jumlah ?? jumlah}"></td>
-      <td><input class="form-control form-control-sm catatan" data-kelas="${kelas}" value="${loadDraft(kelas).catatan ?? catatan}"></td>
+      <td><input class="form-control form-control-sm pengisi" data-kelas="${kelas}" value="${(loadDraft(kelas).pengisi ?? pengisi) || ''}"></td>
+      <td><input type="number" min="0" class="form-control form-control-sm hadir" data-kelas="${kelas}" value="${(loadDraft(kelas).hadir ?? hadir) || ''}"></td>
+      <td><input type="number" min="0" class="form-control form-control-sm jumlah" data-kelas="${kelas}" value="${(loadDraft(kelas).jumlah ?? jumlah) || ''}"></td>
+      <td><input class="form-control form-control-sm catatan" data-kelas="${kelas}" value="${(loadDraft(kelas).catatan ?? catatan) || ''}"></td>
       <td><button class="btn btn-sm btn-primary simpanBtn" data-kelas="${kelas}">Simpan</button></td>
     `;
     tbodyK.appendChild(tr);
 
-    // attach input auto-draft
+    // inputs auto-draft
     ["pengisi","hadir","jumlah","catatan"].forEach(field=>{
       const inp = tr.querySelector(`.${field}`);
-      inp.addEventListener("input", (e)=>{
-        saveDraft(kelas, field, e.target.value);
-      });
+      inp.addEventListener("input", e => saveDraft(kelas, field, e.target.value));
     });
   });
 
@@ -158,152 +138,125 @@ function buildRows(serverRows){
   peratusEl.textContent = pct + "%";
   barHadir.style.width = pct + "%";
 
-  // attach save buttons
+  // attach save actions
   document.querySelectorAll(".simpanBtn").forEach(btn=>{
-    btn.addEventListener("click", async (ev)=>{
-      const k = btn.dataset.kelas;
-      await simpanBaris(k, btn);
-    });
+    btn.addEventListener("click", ()=> simpanBaris(btn.dataset.kelas, btn));
   });
 }
 
-/* ====== Load data from server (defensive) ====== */
+/* Muat data dari server */
 async function muatData(){
   statusMsg.textContent = "Memuat data...";
-  const dateISO = tarikhEl.value || todayISO();
-  const tryUrl = `${DEPLOY_URL}?api=rows&tarikh=${encodeURIComponent(dateISO)}`;
+  const iso = tarikhEl.value || todayISO();
   try {
-    const res = await fetch(tryUrl, { cache: "no-store" });
+    const res = await fetch(`${DEPLOY_URL}?api=rows&tarikh=${encodeURIComponent(iso)}`, {cache:"no-store"});
     const text = await res.text();
-    // try parse JSON; some earlier servers return JSON object {status:"ok", rows: [...]}
-    let parsed = null;
-    try { parsed = JSON.parse(text); } catch(e){ parsed = null; }
-
-    if (parsed && (Array.isArray(parsed) || parsed.rows || parsed.status)) {
-      // various possible formats handled:
-      if (Array.isArray(parsed)) {
-        buildRows(parsed);
-      } else if (parsed.rows) {
-        buildRows(parsed.rows);
-      } else if (parsed.status && parsed.rows) {
-        buildRows(parsed.rows);
-      } else {
-        buildRows(null);
-      }
+    let json = null;
+    try { json = JSON.parse(text); } catch(e){ json = null; }
+    if (json && json.status === "ok") {
+      document.getElementById("hari").value = json.hari || dayName(iso);
+      document.getElementById("tarikh").value = json.tarikh || iso;
+      buildRows(json.rows || []);
       statusMsg.textContent = "✅ Data dimuat.";
-      // set hari display
-      hariEl.value = dayNameFromISO(dateISO);
       return;
     }
-
-    // fallback: server didn't return expected JSON -> try GET without params
-    // NOTE: many simple doGet return plain text; treat as fallback (still build rows)
+    // fallback: if server returned raw array or other format
+    if (Array.isArray(json)) { buildRows(json); statusMsg.textContent="✅ Data (array) dimuat."; return; }
+    // else fallback to prefill classes
     buildRows(null);
-    statusMsg.textContent = "⚠ Server tidak beri data — paparan kelas pra-isi digunakan.";
-    hariEl.value = dayNameFromISO(dateISO);
+    statusMsg.textContent = "⚠ Server tidak beri data — paparan pra-isi digunakan.";
+    document.getElementById("hari").value = dayName(iso);
   } catch (err) {
-    console.error("muatData error:", err);
+    console.error("muatData err:", err);
     buildRows(null);
-    statusMsg.textContent = "❌ Gagal sambung ke server — mode offline (boleh isi & simpan).";
-    hariEl.value = dayNameFromISO(dateISO);
+    statusMsg.textContent = "❌ Gagal sambung ke server — mod offline (boleh isi & cuba simpan).";
+    document.getElementById("hari").value = dayName(iso);
   }
 }
 
-/* ====== Simpan satu baris ke server (POST) ====== */
+/* Simpan satu baris ke server */
 async function simpanBaris(kelas, btn){
   btn.disabled = true;
-  const row = document.querySelector(`[data-kelas='${kelas}']`);
   const pengisi = document.querySelector(`.pengisi[data-kelas='${kelas}']`).value.trim();
   const hadir = document.querySelector(`.hadir[data-kelas='${kelas}']`).value;
   const jumlah = document.querySelector(`.jumlah[data-kelas='${kelas}']`).value;
   const catatan = document.querySelector(`.catatan[data-kelas='${kelas}']`).value.trim();
+  const iso = tarikhEl.value || todayISO();
 
   const payload = {
-    tarikh: isoToDMY(tarikhEl.value || todayISO()),
-    hari: hariEl.value || dayNameFromISO(tarikhEl.value || todayISO()),
-    kelas,
-    pengisi,
-    hadir,
-    jumlah,
-    catatan
+    tarikh: isoToDMY(iso),
+    hari: hariEl.value || dayName(iso),
+    kelas, pengisi, hadir, jumlah, catatan
   };
 
-  const statusBefore = statusMsg.textContent;
+  const before = statusMsg.textContent;
   statusMsg.textContent = `Mencuba simpan ${kelas}...`;
   try {
     const res = await fetch(DEPLOY_URL, {
       method: "POST",
-      headers: { "Content-Type":"application/json" },
+      headers: {"Content-Type":"application/json"},
       body: JSON.stringify(payload)
     });
     const txt = await res.text();
     let j = {};
     try { j = JSON.parse(txt); } catch(e){ j = { raw: txt }; }
 
-    if (j && (j.status === "OK" || j.status === "ok" || j.status === "OK")) {
+    if (j && (j.status === "ok" || j.status === "OK" || j.status === "Ok")) {
       statusMsg.textContent = `✅ ${kelas} disimpan.`;
       clearDraft(kelas);
-      // update visual row style
-      // find row element and mark saved
+      // update UI: mark saved
       const tr = btn.closest("tr");
-      tr.classList.remove("unsaved");
-      tr.classList.add("saved");
-      // refresh summary by reloading data (best effort)
+      tr.classList.remove("unsaved"); tr.classList.add("saved");
       await muatData();
-    } else if (j && j.status && j.status.toLowerCase()==="error") {
-      statusMsg.textContent = "❌ Server: " + (j.mesej || j.msg || JSON.stringify(j));
+    } else if (j && j.status && j.status.toLowerCase() === "error") {
+      statusMsg.textContent = "❌ Server: " + (j.msg || j.mesej || JSON.stringify(j));
     } else {
-      // unknown reply but assume success if HTTP 200
       statusMsg.textContent = "✅ Disimpan (server balas tidak standard).";
       clearDraft(kelas);
       const tr = btn.closest("tr");
-      tr.classList.remove("unsaved");
-      tr.classList.add("saved");
+      tr.classList.remove("unsaved"); tr.classList.add("saved");
       await muatData();
     }
   } catch (err) {
-    console.error("simpanBaris error:", err);
+    console.error("simpan err:", err);
     statusMsg.textContent = "❌ Gagal sambung ke server — cuba semula.";
   } finally {
     btn.disabled = false;
-    setTimeout(()=> statusMsg.textContent = statusBefore, 2000);
+    setTimeout(()=> statusMsg.textContent = before, 2000);
   }
 }
 
-/* ====== Set Hari Baru (membuat sheet baru jika server menyokong action reset) ====== */
+/* Set hari baru (try action reset) */
 async function setHariBaru(){
-  const t = tarikhEl.value || todayISO();
-  const h = hariEl.value || dayNameFromISO(t);
-  if (!confirm(`Set hari baru: ${t} (${h}) ?`)) return;
+  const iso = tarikhEl.value || todayISO();
+  const hari = hariEl.value || dayName(iso);
+  if (!confirm(`Set hari baru ${iso} (${hari}) ?`)) return;
   statusMsg.textContent = "Menetapkan hari baru...";
-  // Try POST action reset - many AppScript implementations accept {action:"reset", tarikh, hari}
   try {
     const res = await fetch(DEPLOY_URL, {
       method: "POST",
-      headers: { "Content-Type":"application/json" },
-      body: JSON.stringify({ action:"reset", tarikh: t, hari: h })
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({action:"reset", tarikh: iso, hari: hari})
     });
     const txt = await res.text();
     let j = {};
     try { j = JSON.parse(txt); } catch(e){ j = { raw: txt }; }
-    if (j && (j.status==="ok" || j.status==="OK")) {
+    if (j && (j.status === "ok")) {
       statusMsg.textContent = "✅ Hari baru diset.";
       await muatData();
     } else {
-      statusMsg.textContent = "⚠ Server tidak sokong reset automatik — data mungkin dibuat manual.";
+      statusMsg.textContent = "⚠ Server tidak sokong reset automatik — cuba muat semula.";
       await muatData();
     }
   } catch (err) {
-    console.error(err);
-    statusMsg.textContent = "❌ Gagal sambung ke server untuk set hari baru.";
+    console.error("reset err:", err);
+    statusMsg.textContent = "❌ Gagal sambung untuk set hari baru.";
   }
 }
 
-/* ====== Export CSV of current table view ====== */
+/* Export CSV */
 function exportCsv(){
-  const rows = [];
-  // header
-  rows.push(["KELAS","NAMA PENGISI","BIL. HADIR","JUMLAH MURID","CATATAN"]);
+  const rows = [["KELAS","NAMA PENGISI","BIL. HADIR","JUMLAH MURID","CATATAN"]];
   document.querySelectorAll("#tbodyK tr").forEach(tr=>{
     const kelas = tr.querySelector(".pengisi")?.dataset?.kelas || tr.cells[0]?.innerText.trim();
     const pengisi = tr.querySelector(".pengisi")?.value || "";
@@ -312,38 +265,29 @@ function exportCsv(){
     const catatan = tr.querySelector(".catatan")?.value || "";
     rows.push([kelas, pengisi, hadir, jumlah, catatan]);
   });
-  const csv = rows.map(r => r.map(cell => `"${String(cell).replace(/"/g,'""')}"`).join(",")).join("\n");
-  const blob = new Blob([csv], { type: "text/csv" });
+  const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(",")).join("\n");
+  const blob = new Blob([csv], {type:"text/csv"});
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `LaporanKehadiran_${tarikhEl.value || todayISO()}.csv`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+  a.download = `Laporan_${tarikhEl.value || todayISO()}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
 }
 
-/* ====== Init UI ====== */
+/* Init UI & events */
 function initUI(){
-  // set date field default to today
   tarikhEl.value = todayISO();
-  hariEl.value = dayNameFromISO(tarikhEl.value);
+  hariEl.value = dayName(tarikhEl.value);
 
-  // events
-  document.getElementById("refresh").addEventListener("click", ()=>muatData());
-  document.getElementById("setHariBaru").addEventListener("click", ()=>setHariBaru());
-  document.getElementById("exportCsv").addEventListener("click", ()=>exportCsv());
-  tarikhEl.addEventListener("change", ()=>{
-    hariEl.value = dayNameFromISO(tarikhEl.value);
-    muatData();
-  });
+  document.getElementById("refresh").addEventListener("click", muatData);
+  document.getElementById("setHariBaru").addEventListener("click", setHariBaru);
+  document.getElementById("exportCsv").addEventListener("click", exportCsv);
+  tarikhEl.addEventListener("change", ()=>{ hariEl.value = dayName(tarikhEl.value); muatData(); });
 
-  // first load
   muatData();
 }
 
-/* ====== START ====== */
+/* Start */
 initUI();
-
 </script>
 </body>
 </html>
